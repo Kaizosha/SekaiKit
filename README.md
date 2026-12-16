@@ -1,6 +1,6 @@
-# Sekai
+# SekaiKit
 
-A native SwiftUI globe rendered with Metal. Sekai 2 focuses on a shaded globe,
+A native SwiftUI globe rendered with Metal. SekaiKit 2 focuses on a shaded globe,
 land dots, territory highlights, markers, and raised great-circle arcs.
 
 ```swift
@@ -31,14 +31,14 @@ API key, network request, MapKit setup, WebView, or location permission.
 
 ## Install
 
-Add `https://github.com/Kaizosha/Sekai.git` as a Swift package dependency and
+Add `https://github.com/Kaizosha/SekaiKit.git` as a Swift package dependency and
 link the `SekaiKit` product.
 
 ```swift
-.package(url: "https://github.com/Kaizosha/Sekai.git", from: "2.0.0")
+.package(url: "https://github.com/Kaizosha/SekaiKit.git", from: "2.1.0")
 ```
 
-Sekai 2 is a breaking API revision. Existing atlas and GIS clients can stay on
+SekaiKit 2 is a breaking API revision. Existing atlas and GIS clients can stay on
 1.1.0. Read [the migration guide](MIGRATION.md) before upgrading.
 
 ## Add motion and overlays
@@ -69,6 +69,28 @@ They are not a GIS routing or navigation service.
 
 The camera binding owns the requested orientation, zoom, and offset. Use
 `camera.focus(on:)` to center a coordinate. Projection is orthographic.
+
+## Point a place out
+
+A marker's `style` says how it is drawn. A `.dot` is a plain disk. A `.beacon` points a place out: waves spread from
+it over the surface and lift the land dots they pass, and the land right around it is kept clear. A `.ring` is an open
+circle, for a place that is marked but not the one in question. An arc that `flows` carries light from one end to the
+other.
+
+```swift
+Sekai(
+    camera: $camera,
+    markers: [
+        .init(id: "new-york", coordinate: newYork, size: 12, style: .ring),
+        .init(id: "tokyo", coordinate: tokyo, size: 15, style: .beacon)
+    ],
+    arcs: [.init(id: "route", from: tokyo, to: newYork, height: 0.08, width: 2, flows: true)]
+)
+```
+
+The GPU moves the waves and the light, at no more than 60 frames a second, without a SwiftUI timeline. They stop with
+`.suspended` and Reduce Motion, where a beacon keeps one still circle and an arc is plain. The first four beacons send
+waves; further ones are disks.
 
 ## Highlight a territory
 
@@ -101,7 +123,7 @@ Sekai(
 )
 ```
 
-Sekai also respects scene activity, Reduce Motion, and native view attachment.
+SekaiKit also respects scene activity, Reduce Motion, and native view attachment.
 An idle globe draws on demand. Suspension preserves its angle and stops
 continuous rendering. A changed input can request a single redraw.
 
@@ -144,5 +166,5 @@ and [verification](Sources/SekaiKit/SekaiKit.docc/TestingAndRelease.md).
 
 ## License
 
-Sekai is MIT licensed. The shader adaptation and land mask retain COBE's MIT
+SekaiKit is MIT licensed. The shader adaptation and land mask retain COBE's MIT
 notice. See [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md).

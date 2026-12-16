@@ -1,7 +1,13 @@
 # Changelog
 
-## Unreleased
+## 2.1.0
 
+- The package and its repository are now called SekaiKit, as its product already was. The view is still `Sekai`, and
+  the old address still works.
+- Added `SekaiMarker.Style`: `.beacon` points a place out with waves that lift the land dots they pass, and `.ring`
+  marks another place. Markers stay plain disks by default.
+- Added `SekaiArc.flows`, light that travels along an arc.
+- Arcs have smooth edges.
 - Added offline ISO territory materials across the existing globe dots, with
   a compact Natural Earth mask and theme-independent color inputs.
 - Added optional anchors for territories without a dot at the selected density.

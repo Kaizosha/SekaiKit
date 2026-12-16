@@ -13,15 +13,18 @@ struct SekaiUniforms {
     float4 options;
     float4 markerColor;
     float4 arcColor;
+    float4 effects;
 };
-struct Marker { float4 positionSize; float4 color; };
-struct Arc { float4 fromHeight; float4 toWidth; float4 color; };
+struct Marker { float4 positionSize; float4 color; float4 style; };
+struct Arc { float4 fromHeight; float4 toWidth; float4 color; float4 style; };
+struct Beacon { float4 positionSize; float4 color; };
 struct GlobeOut { float4 position [[position]]; };
 struct OverlayOut {
     float4 position [[position]];
     float2 coordinate;
     float3 world;
     float4 color;
+    float4 style [[flat]];
 };
 
 float3 rotate(float3 value, float4 q) {
@@ -64,7 +67,7 @@ vertex GlobeOut sekaiGlobeVertex(uint id [[vertex_id]]) {
     const float2 corners[] = {float2(-1,-1), float2(3,-1), float2(-1,3)};
     return {float4(corners[id], 0, 1)};
 }
-fragment float4 sekaiGlobeFragment(GlobeOut input [[stage_in]], constant SekaiUniforms &u [[buffer(0)]], texture2d<float> mask [[texture(0)]], texture2d<uint> regions [[texture(1)]], constant float4 *regionColors [[buffer(2)]]) {
+fragment float4 sekaiGlobeFragment(GlobeOut input [[stage_in]], constant SekaiUniforms &u [[buffer(0)]], texture2d<float> mask [[texture(0)]], texture2d<uint> regions [[texture(1)]], constant float4 *regionColors [[buffer(2)]], constant Beacon *beacons [[buffer(3)]]) {
     float shortest = max(min(u.viewport.x, u.viewport.y), 1.0);
     float2 plane = float2(input.position.x * 2 - u.viewport.x, u.viewport.y - input.position.y * 2) / shortest;
     plane = (plane - u.camera.xy) / u.viewport.w;
@@ -90,13 +93,41 @@ fragment float4 sekaiGlobeFragment(GlobeOut input [[stage_in]], constant SekaiUn
         float4 landColor = regionColor.a < 0 ? u.land : regionColor;
         float land = mask.sample(mapSampler, uv).r;
         float coverageAA = max(fwidth(distance), 0.00002);
-        float dots = land * (1 - smoothstep(max(0.0, u.camera.w - coverageAA), u.camera.w + coverageAA, distance));
+        float dotSize = u.camera.w;
+        float4 circles = float4(0);
+        // One native point, as an angle on the sphere.
+        float point = u.viewport.z / (0.4 * shortest * u.viewport.w);
+        for (uint index = 0; index < uint(u.effects.z); index++) {
+            float3 center = beacons[index].positionSize.xyz;
+            float size = beacons[index].positionSize.w * point;
+            float4 ink = beacons[index].color.a < 0 ? u.markerColor : beacons[index].color;
+            // Whole dots, so none is cut by the space kept clear around the point.
+            float fromSample = 2 * asin(min(1.0, length(sample - center) * 0.5));
+            float here = 2 * asin(min(1.0, length(world - center) * 0.5));
+            land *= step(size * 0.9, fromSample);
+            bool still = u.effects.x < 0;
+            for (uint wave = 0; wave < (still ? 1u : 2u); wave++) {
+                float phase = still ? 0.3 : fract(u.effects.x + float(wave) * 0.5);
+                float front = size * (0.5 + 3.5 * (1 - (1 - phase) * (1 - phase)));
+                float strength = (1 - phase) * (1 - phase) * smoothstep(0.0, 0.08, phase);
+                if (!still) {
+                    float lift = exp(-pow((fromSample - front) / (size * 0.4), 2.0)) * strength;
+                    dotSize *= 1 + 0.9 * lift;
+                    landColor.rgb = mix(landColor.rgb, ink.rgb, min(1.0, lift * 1.6));
+                }
+                float circle = (1 - smoothstep(0.35 * point, 1.1 * point, abs(here - front))) * strength * 0.7 * ink.a;
+                circles = float4(ink.rgb * circle, circle) + circles * (1 - circle);
+            }
+        }
+        float dots = land * (1 - smoothstep(max(0.0, dotSize - coverageAA), dotSize + coverageAA, distance));
         float lighting = 0.4 + 0.6 * pow(max(normal.z, 0.0), u.options.y);
         float materialAlpha = mix(u.ocean.a, landColor.a, dots);
         float surfaceAlpha = materialAlpha * sphereAlpha;
         float3 surface = mix(u.ocean.rgb * u.ocean.a,
                              landColor.rgb * landColor.a * u.options.x, dots) * lighting;
         surface += pow(1 - max(normal.z, 0.0), 4.0) * u.glow.rgb * u.options.w * materialAlpha;
+        surface = circles.rgb * sphereAlpha + surface * (1 - circles.a);
+        surfaceAlpha = circles.a * sphereAlpha + surfaceAlpha * (1 - circles.a);
         color = float4(surface * sphereAlpha, surfaceAlpha) + color * (1 - surfaceAlpha);
     }
     return color * u.options.z;
@@ -107,7 +138,7 @@ vertex OverlayOut sekaiMarkerVertex(uint vertexID [[vertex_id]], uint instance [
     float3 world = rotate(marker.positionSize.xyz * 1.005, u.orientation);
     float4 position = project(world, u);
     position.xy += corners[vertexID] * marker.positionSize.w * u.viewport.z / u.viewport.xy;
-    return {position, corners[vertexID], world, marker.color.a < 0 ? u.markerColor : marker.color};
+    return {position, corners[vertexID], world, marker.color.a < 0 ? u.markerColor : marker.color, marker.style};
 }
 float3 arcPoint(Arc arc, float t) {
     float3 a = arc.fromHeight.xyz;
@@ -133,8 +164,10 @@ vertex OverlayOut sekaiArcVertex(uint vertexID [[vertex_id]], uint instance [[in
     float lengthSquared = dot(direction,direction);
     float2 tangent = lengthSquared > 0.000001 ? direction * rsqrt(lengthSquared) : float2(1,0);
     float side = vertexID % 2 == 0 ? -1.0 : 1.0;
-    position.xy += float2(-tangent.y,tangent.x) * side * arc.toWidth.w * u.viewport.z / u.viewport.xy;
-    return {position,float2(side,t),world,arc.color.a < 0 ? u.arcColor : arc.color};
+    // A pixel wider on each side, which the fragment fades for a smooth edge.
+    float reach = arc.toWidth.w * u.viewport.z + 1;
+    position.xy += float2(-tangent.y,tangent.x) * side * reach / u.viewport.xy;
+    return {position,float2(side * reach,t),world,arc.color.a < 0 ? u.arcColor : arc.color,float4(arc.style.x,reach,0,0)};
 }
 bool occluded(float3 world) {
     float radial = dot(world.xy,world.xy);
@@ -143,11 +176,21 @@ bool occluded(float3 world) {
 fragment float4 sekaiMarkerFragment(OverlayOut input [[stage_in]], constant SekaiUniforms &u [[buffer(0)]]) {
     if (occluded(input.world)) discard_fragment();
     float radius = length(input.coordinate);
-    float alpha = (1-smoothstep(1-max(fwidth(radius),0.001),1.0,radius)) * input.color.a * u.options.z;
-    return float4(input.color.rgb*alpha,alpha);
+    float edge = max(fwidth(radius),0.001);
+    float alpha = (1-smoothstep(1-edge,1.0,radius)) * input.color.a * u.options.z;
+    // A ring is open: the globe's own color fills it, over an arc that ends there.
+    float open = input.style.x * (1-smoothstep(0.5,0.5+edge,radius));
+    return float4(mix(input.color.rgb,u.ocean.rgb,open)*alpha,alpha);
 }
 fragment float4 sekaiArcFragment(OverlayOut input [[stage_in]], constant SekaiUniforms &u [[buffer(0)]]) {
     if (occluded(input.world)) discard_fragment();
-    float alpha = input.color.a * u.options.z;
+    float alpha = input.color.a * saturate((input.style.y - abs(input.coordinate.x)) * 0.5) * u.options.z;
+    if (input.style.x > 0 && u.effects.y >= 0) {
+        // The light leaves one end and its tail follows it out of the other.
+        constexpr float tail = 0.35;
+        float behind = u.effects.y * (1 + tail) - input.coordinate.y;
+        float light = behind < 0 ? 0 : pow(saturate(1 - behind / tail), 2.0);
+        alpha *= 0.4 + 0.6 * light;
+    }
     return float4(input.color.rgb*alpha,alpha);
 }

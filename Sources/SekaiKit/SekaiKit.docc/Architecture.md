@@ -1,6 +1,6 @@
 # Architecture
 
-Sekai 2 has one production product and one rendering path.
+SekaiKit 2 has one production product and one rendering path.
 
 The SwiftUI `Sekai` view receives immutable style, activity, interaction, marker,
 arc, and territory-material values. A binding supplies the requested camera. The package does not

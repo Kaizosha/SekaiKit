@@ -1,6 +1,6 @@
 # Migration from 1.x
 
-Sekai 2 is a breaking revision. It replaces the atlas and generic layer API
+SekaiKit 2 is a breaking revision. It replaces the atlas and generic layer API
 with a focused native Metal globe, markers, arcs, and a camera binding.
 
 Use `Sekai(camera: $camera)` without a layer builder. Pass marker values to

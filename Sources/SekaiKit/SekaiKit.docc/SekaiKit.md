@@ -4,7 +4,7 @@ Present an offline SwiftUI globe with native Metal rendering.
 
 ## Overview
 
-Sekai 2 contains a shaded globe, land dots, territory highlights, markers, arcs, and a quaternion
+SekaiKit 2 contains a shaded globe, land dots, territory highlights, markers, arcs, and a quaternion
 camera. The host retains its camera binding and controls whether the globe
 is active or suspended.
 

@@ -84,18 +84,33 @@ public struct SekaiStyle: Codable, Equatable, Sendable {
   }
 }
 
-/// A disk anchored to a geographic coordinate. Size is its diameter in native points.
+/// A place on the globe. Size is its diameter in native points.
 public struct SekaiMarker: Identifiable, Equatable, Sendable {
+  public enum Style: String, Codable, Sendable {
+    /// A plain disk.
+    case dot
+    /// An open circle, for a place that is marked but not the one in question.
+    case ring
+    /// A disk that points a place out. Waves spread from it over the surface and lift the land dots they pass.
+    /// Where nothing may move, one still circle stands around it. A globe draws the first four.
+    case beacon
+  }
+
   public let id: String
   public var coordinate: SekaiCoordinate
   public var size: Double
   public var color: SekaiColor?
+  public var style: Style
 
-  public init(id: String, coordinate: SekaiCoordinate, size: Double = 6, color: SekaiColor? = nil) {
+  public init(
+    id: String, coordinate: SekaiCoordinate, size: Double = 6, color: SekaiColor? = nil,
+    style: Style = .dot
+  ) {
     self.id = id
     self.coordinate = coordinate
     self.size = size
     self.color = color
+    self.style = style
   }
 }
 
@@ -107,10 +122,12 @@ public struct SekaiArc: Identifiable, Equatable, Sendable {
   public var height: Double
   public var width: Double
   public var color: SekaiColor?
+  /// Light travels along the arc, from `from` to `to`. Where nothing may move, the arc is drawn plain.
+  public var flows: Bool
 
   public init(
     id: String, from: SekaiCoordinate, to: SekaiCoordinate, height: Double = 0.15,
-    width: Double = 1.5, color: SekaiColor? = nil
+    width: Double = 1.5, color: SekaiColor? = nil, flows: Bool = false
   ) {
     self.id = id
     self.from = from
@@ -118,6 +135,7 @@ public struct SekaiArc: Identifiable, Equatable, Sendable {
     self.height = height
     self.width = width
     self.color = color
+    self.flows = flows
   }
 }
 

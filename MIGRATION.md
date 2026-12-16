@@ -1,6 +1,6 @@
-# Migrate from Sekai 1.x to 2.x
+# Migrate from SekaiKit 1.x to 2.x
 
-Sekai 2 replaces the atlas and generic layer engine with a focused native
+SekaiKit 2 replaces the atlas and generic layer engine with a focused native
 Metal globe. This release is not source compatible with 1.x. Version 1.1.0
 remains the choice for existing GIS, atlas, or watchOS integrations.
 
@@ -99,7 +99,7 @@ The following 1.x APIs have no replacement in this focused globe package:
 - watchOS Canvas rendering. The 2.x platform declarations cover native Metal
   destinations only.
 
-Keep the last 1.x version if these features are required. Sekai 2 does not
+Keep the last 1.x version if these features are required. SekaiKit 2 does not
 silently ignore their inputs or fabricate geography.
 
 ## Update failure handling and verification

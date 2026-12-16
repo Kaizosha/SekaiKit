@@ -1,6 +1,6 @@
 # Native renderer research
 
-Sekai 2 adapts the analytical globe in [COBE 2.0.1](https://github.com/shuding/cobe/tree/7e94076fa8c38707f4c9cd114ff4f7c5c880971e).
+SekaiKit 2 adapts the analytical globe in [COBE 2.0.1](https://github.com/shuding/cobe/tree/7e94076fa8c38707f4c9cd114ff4f7c5c880971e).
 The inspected source revision is `7e94076fa8c38707f4c9cd114ff4f7c5c880971e`.
 The translated shader and bundled land mask retain Shu Ding's complete MIT
 notice in `Sources/SekaiKit/Resources/COBE-LICENSE.txt` and
@@ -38,7 +38,7 @@ REA's JavaScript AST relationships establish static source structure. They do
 not execute WebGL or parse GLSL, prove a relationship runs, or measure frame
 pacing. The shader equations were read directly from the pinned source and
 then exercised in native Metal pixel tests. REA is development tooling and is
-not linked into Sekai or Together.
+not linked into SekaiKit or Together.
 
 ## Rendering decisions
 
@@ -48,7 +48,7 @@ land mask. Density is a uniform rather than an uploaded point array. Markers
 and decorative quadratic Bézier arcs add optional instanced passes. Its caller
 owns the update loop.
 
-Sekai uses one oversized fullscreen triangle and a native `MTKView` cadence
+SekaiKit uses one oversized fullscreen triangle and a native `MTKView` cadence
 owner. All passes share one quaternion camera and accumulated monotonic
 rotation. Markers are instanced disks; arcs are intentionally raised great-circle
 ribbons rather than copies of COBE's Bézier geometry. There is no WebView,

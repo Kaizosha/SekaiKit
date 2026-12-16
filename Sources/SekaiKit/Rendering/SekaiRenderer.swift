@@ -24,15 +24,23 @@ struct SekaiUniforms {
   var options: SIMD4<Float>
   var markerColor: SIMD4<Float>
   var arcColor: SIMD4<Float>
+  /// Wave phase, light phase (below zero where nothing moves), and the number of beacons.
+  var effects: SIMD4<Float>
 }
 private struct SekaiMarkerGPU {
   var positionSize: SIMD4<Float>
   var color: SIMD4<Float>
+  var style: SIMD4<Float>
 }
 private struct SekaiArcGPU {
   var fromHeight: SIMD4<Float>
   var toWidth: SIMD4<Float>
   var color: SIMD4<Float>
+  var style: SIMD4<Float>
+}
+private struct SekaiBeaconGPU {
+  var positionSize = SIMD4<Float>()
+  var color = SIMD4<Float>()
 }
 
 @MainActor
@@ -50,6 +58,12 @@ final class SekaiRenderer: NSObject, MTKViewDelegate {
   private var sampledRegionCount = 0
   private var markerBuffer: MTLBuffer?
   private var arcBuffer: MTLBuffer?
+  private static let maximumBeacons = 4
+  /// Seconds for a wave to spread, and for the light to cross an arc.
+  private static let wavePeriod = 3.6
+  private static let flowPeriod = 3.2
+  private var beacons = [SekaiBeaconGPU](repeating: SekaiBeaconGPU(), count: maximumBeacons)
+  private var beaconCount = 0
   private var markerCount = 0
   private var arcCount = 0
   private let inFlight = DispatchSemaphore(value: 3)
@@ -190,7 +204,17 @@ final class SekaiRenderer: NSObject, MTKViewDelegate {
     return true
   }
 
-  var drawsContinuously: Bool { !isStopped && status == .ready && rotationSpeed != 0 }
+  var drawsContinuously: Bool {
+    !isStopped && status == .ready && (rotationSpeed != 0 || playsEffects)
+  }
+
+  /// Whether a beacon's waves or an arc's light are moving.
+  private var playsEffects: Bool {
+    guard isAttached, hasDrawableSize, input.isSceneActive, input.allowsMotion,
+      case .active = input.activity
+    else { return false }
+    return beaconCount > 0 || input.arcs.contains(where: \.flows)
+  }
 
   func setAttached(_ attached: Bool) {
     motion.update(at: CACurrentMediaTime(), speed: rotationSpeed)
@@ -211,11 +235,13 @@ final class SekaiRenderer: NSObject, MTKViewDelegate {
     motion.update(at: now, speed: rotationSpeed)
     view.isPaused = !drawsContinuously || view.bounds.isEmpty
     view.enableSetNeedsDisplay = view.isPaused
+    // Waves and light move slowly; only a turning globe needs more.
+    let limit = rotationSpeed == 0 ? 60 : 120
     #if os(macOS)
-      view.preferredFramesPerSecond = min(120, view.window?.screen?.maximumFramesPerSecond ?? 60)
+      view.preferredFramesPerSecond = min(limit, view.window?.screen?.maximumFramesPerSecond ?? 60)
     #elseif !os(visionOS)
       view.preferredFramesPerSecond = min(
-        120, view.window?.windowScene?.screen.maximumFramesPerSecond ?? 60)
+        limit, view.window?.windowScene?.screen.maximumFramesPerSecond ?? 60)
     #endif
     if view.isPaused, isAttached, input.isSceneActive, !view.bounds.isEmpty, status == .ready {
       view.draw()
@@ -266,8 +292,15 @@ final class SekaiRenderer: NSObject, MTKViewDelegate {
       return SekaiMarkerGPU(
         positionSize: SIMD4(
           Float(p.x), Float(p.y), Float(p.z), Float(sekaiBound(value.size, 0...100, fallback: 6))),
-        color: value.color?.linear ?? SIMD4(0, 0, 0, -1)
+        color: value.color?.linear ?? SIMD4(0, 0, 0, -1),
+        style: SIMD4(value.style == .ring ? 1 : 0, 0, 0, 0)
       )
+    }
+    let pointedOut = zip(input.markers, values).filter { $0.0.style == .beacon }
+      .prefix(Self.maximumBeacons)
+    beaconCount = pointedOut.count
+    for (index, pair) in pointedOut.enumerated() {
+      beacons[index] = SekaiBeaconGPU(positionSize: pair.1.positionSize, color: pair.1.color)
     }
     markerBuffer = buffer(values)
     markerCount = values.count
@@ -315,7 +348,8 @@ final class SekaiRenderer: NSObject, MTKViewDelegate {
         ),
         toWidth: SIMD4(
           Float(b.x), Float(b.y), Float(b.z), Float(sekaiBound(value.width, 0...30, fallback: 1.5))),
-        color: value.color?.linear ?? SIMD4(0, 0, 0, -1)
+        color: value.color?.linear ?? SIMD4(0, 0, 0, -1),
+        style: SIMD4(value.flows ? 1 : 0, 0, 0, 0)
       )
     }
     arcBuffer = buffer(values)
@@ -393,6 +427,8 @@ final class SekaiRenderer: NSObject, MTKViewDelegate {
     encoder.setFragmentTexture(mask, index: 0)
     encoder.setFragmentTexture(regionMask, index: 1)
     encoder.setFragmentBuffer(regionColors, offset: 0, index: 2)
+    encoder.setFragmentBytes(
+      &beacons, length: MemoryLayout<SekaiBeaconGPU>.stride * beacons.count, index: 3)
     encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
     encoder.setVertexBytes(&uniforms, length: MemoryLayout<SekaiUniforms>.stride, index: 1)
     if let arcBuffer, arcCount > 0 {
@@ -453,8 +489,16 @@ final class SekaiRenderer: NSObject, MTKViewDelegate {
         Float(sekaiBound(input.style.diffuse, 0...8, fallback: 1)),
         Float(sekaiBound(input.style.opacity, 0...1, fallback: 1)),
         Float(sekaiBound(input.style.glow, 0...0.5, fallback: 0.12))),
-      markerColor: input.style.markerColor.linear, arcColor: input.style.arcColor.linear
+      markerColor: input.style.markerColor.linear, arcColor: input.style.arcColor.linear,
+      effects: effects(at: now)
     )
+  }
+
+  private func effects(at now: Double) -> SIMD4<Float> {
+    func phase(_ period: Double) -> Float {
+      playsEffects ? Float((now / period).truncatingRemainder(dividingBy: 1)) : -1
+    }
+    return SIMD4(phase(Self.wavePeriod), phase(Self.flowPeriod), Float(beaconCount), 0)
   }
 
   func beginRotation() {

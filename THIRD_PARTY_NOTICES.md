@@ -2,7 +2,7 @@
 
 ## COBE
 
-Sekai 2 adapts the inverse Fibonacci globe shader from COBE and bundles its
+SekaiKit 2 adapts the inverse Fibonacci globe shader from COBE and bundles its
 land mask. The native implementation changes the projection interface,
 coordinate convention, numerical guards, blending, lifecycle, and overlay
 rendering. It does not link or run COBE's JavaScript renderer.
@@ -47,6 +47,6 @@ SOFTWARE.
 The compact territory mask derives from Natural Earth 5.1.1 1:10m Admin 0 Map
 Units, which is in the public domain. The pinned archive checksum and repeatable
 generator are recorded in [Tools/RegionMask](Tools/RegionMask/README.md).
-Sekai does not distribute the historical 1.x point atlas.
+SekaiKit does not distribute the historical 1.x point atlas.
 
 - [Natural Earth terms](https://www.naturalearthdata.com/about/terms-of-use/).

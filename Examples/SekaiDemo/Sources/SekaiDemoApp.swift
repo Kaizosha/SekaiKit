@@ -73,20 +73,20 @@ private struct GlobeExample: View {
         .padding()
       }
       .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
-      .navigationTitle("Sekai")
+      .navigationTitle("SekaiKit")
     }
   }
 
   private var markers: [SekaiMarker] {
     showsOverlays
       ? [
-        .init(id: "chicago", coordinate: chicago),
-        .init(id: "tokyo", coordinate: tokyo),
+        .init(id: "chicago", coordinate: chicago, size: 12, style: .ring),
+        .init(id: "tokyo", coordinate: tokyo, size: 15, style: .beacon),
       ] : []
   }
 
   private var arcs: [SekaiArc] {
-    showsOverlays ? [.init(id: "chicago-tokyo", from: chicago, to: tokyo)] : []
+    showsOverlays ? [.init(id: "chicago-tokyo", from: chicago, to: tokyo, flows: true)] : []
   }
 }
 
